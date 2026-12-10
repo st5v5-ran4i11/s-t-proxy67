@@ -25,7 +25,25 @@ type TVSettings struct {
 	Enabled bool `yaml:"enabled"`
 }
 
-// AWGSettings управляет генерацией AmneziaWG/WARP-нод и записью в файлы сервисов.
+// SingBoxUpdaterSettings управляет авто‑проверкой и авто‑обновлением sing‑box‑lx.
+type SingBoxUpdaterSettings struct {
+	// AutoCheck включить проверку обновлений при запуске.
+	AutoCheck bool `yaml:"auto_check_singbox_update"`
+
+	// GithubRepo — репозиторий sing‑box‑lx (GitHub).
+	GithubRepo string `yaml:"github_repo"`
+
+	// ReleaseTagPrefix — префикс тега релиза (обычно "v").
+	ReleaseTagPrefix string `yaml:"release_tag_prefix"`
+
+	// CheckIntervalHours — интервал проверки в часах (0 = каждый запуск).
+	CheckIntervalHours int `yaml:"check_interval_hours"`
+
+	// SkipCache — игнорировать кэш и проверять каждый раз.
+	SkipCache bool `yaml:"skip_cache"`
+}
+
+// AWGSettings управляет генерацией AmneziaWG/WARP‑нод и записью в файлы сервисов.
 type AWGSettings struct {
 	// Enabled — включить генерацию WARP-AWG-комбинаций в пайплайн проверки.
 	Enabled bool `yaml:"enabled"`
@@ -74,6 +92,7 @@ type Config struct {
 	Weights            WeightsSettings   `yaml:"weights"`
 	TV                 TVSettings        `yaml:"tv"`
 	AWG                AWGSettings       `yaml:"awg"`
+	SingBoxUpdater     SingBoxUpdaterSettings `yaml:"singbox_updater"`
 	RunBothModes       bool              `yaml:"run_both_modes"` // если false — гоняем только active mode
 	AllServices        map[string]string `yaml:"all_services"`
 

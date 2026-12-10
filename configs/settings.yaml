@@ -17,6 +17,12 @@ weights:
     max_weight: 5
 tv:
     enabled: false
+singbox_updater:
+    auto_check_singbox_update: true
+    github_repo: Leadaxe/sing-box-lx
+    release_tag_prefix: v
+    check_interval_hours: 168
+    skip_cache: false
 awg:
     enabled: true
     modes:

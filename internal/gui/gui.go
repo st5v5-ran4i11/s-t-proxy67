@@ -14,6 +14,7 @@ import (
 	"github.com/st5v5-ran4i11/Skibidi_toilet_VPN/internal/core"
 	"github.com/st5v5-ran4i11/Skibidi_toilet_VPN/internal/platform"
 	"github.com/st5v5-ran4i11/Skibidi_toilet_VPN/internal/progress"
+	"github.com/st5v5-ran4i11/Skibidi_toilet_VPN/internal/singbox"
 
 	"github.com/st5v5-ran4i11/Skibidi_toilet_VPN/internal/logger"
 	webview "github.com/webview/webview_go"
@@ -827,6 +828,7 @@ type GUI struct {
 	wv           webview.WebView
 	mu           sync.Mutex
 	isProcessing bool
+	updater      *singbox.Updater
 }
 
 type PipeData struct {
@@ -851,10 +853,28 @@ type AWGData struct {
 }
 
 func New(cfg *config.Config, controller Controller) *GUI {
-	return &GUI{cfg: cfg, controller: controller}
+	updater := singbox.NewUpdater(
+		cfg.SingBoxUpdater,
+		logger.Log,
+		filepath.Join(cfg.Paths.Data, "cache"),
+	)
+	return &GUI{cfg: cfg, controller: controller, updater: updater}
 }
 
 func (g *GUI) ShowAndRun() {
+	// Проверяем обновления sing-box-lx при старте.
+	if g.updater != nil && g.cfg.SingBoxUpdater.AutoCheck {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		report, err := g.updater.CheckIfNeeded(ctx)
+		cancel()
+		if err != nil {
+			logger.Log.Warn("sing-box update check failed", zap.Error(err))
+		} else if report.UpdateNeeded {
+			logger.Log.Info("sing-box update available", zap.String("version", report.RemoteVersion))
+			_, _ = g.updater.DownloadAndApply(ctx, report)
+		}
+	}
+
 	g.wv = webview.New(false)
 	defer g.wv.Destroy()
 
