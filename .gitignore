@@ -1,0 +1,28 @@
+# Build artifacts
+*.exe
+*.exe~
+bin/
+
+# Prebuilt sing-box-LX tooling (large binaries — place manually, see README)
+tools/sing-box-lx/sing-box.exe
+tools/sing-box-lx/libcronet.dll
+
+# Generated data / logs / output
+data/
+logs/
+output/
+
+# graphify artifacts (never hand-edit)
+graphify-out/
+
+# pi agent session data
+.pi/
+
+# Session export / misc scratch
+nastroyka.json
+nul
+25
+*.pkl
+chunk_*.txt
+node_parser_*.txt
+pi.ps1
