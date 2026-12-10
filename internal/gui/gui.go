@@ -1300,10 +1300,11 @@ func (g *GUI) updateProgress() {
 
 		// Общий прогресс: суммы по бандам с фиксированными весами
 
+		// Веса нормализованы в 1.0: TCP — не более 20% общего прогресса.
 		fetcherBand := 0.1
 		procBand := 0.1
 		tcpBand := 0.2
-		deepBand := 0.7
+		deepBand := 0.6
 
 		var fetcherFrac, procFrac, tcpFrac, deepFrac float64
 
