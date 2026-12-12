@@ -197,23 +197,9 @@ func (e *Engine) pipeline(ctx context.Context) error {
 		processedStrings = append(processedStrings, s)
 	}
 
-	// Run the per-mode pipeline.
-	// Если RunBothModes == false — гоняем только активный режим.
-	if !e.cfg.RunBothModes {
-		if err := e.runModePipeline(ctx, emode, processedStrings); err != nil {
-			return err
-		}
-	} else {
-		// Иначе — оба режима (active first).
-		modes := []string{"home", "mobile"}
-		if normalizeMode(emode) == "mobile" {
-			modes = []string{"mobile", "home"}
-		}
-		for _, m := range modes {
-			if err := e.runModePipeline(ctx, m, processedStrings); err != nil {
-				return err
-			}
-		}
+	// Run the per-mode pipeline: only the active network mode.
+	if err := e.runModePipeline(ctx, emode, processedStrings); err != nil {
+		return err
 	}
 
 	// Source scoring: apply the per-source result stats to the weight store
@@ -524,10 +510,4 @@ func loadExistingPool(path string) ([]model.NodeInfo, error) {
 		return nil, err
 	}
 	return out, nil
-}
-func normalizeMode(mode string) string {
-	if strings.EqualFold(strings.TrimSpace(mode), "mobile") {
-		return "mobile"
-	}
-	return "home"
 }

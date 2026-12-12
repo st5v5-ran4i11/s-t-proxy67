@@ -237,7 +237,14 @@ func (u *Updater) getLatestReleaseTag(ctx context.Context) (string, error) {
 	return string(matches[1]), nil
 }
 
-// getLocalVersion gets local sing-box version and SHA256.
+// GetCurrentVersion returns the local sing-box version (without network request).
+func (u *Updater) GetCurrentVersion() (string, string, error) {
+	localVersion, localSHA, err := u.getLocalVersion()
+	if err != nil {
+		return "", "", err
+	}
+	return localVersion, localSHA, nil
+}
 func (u *Updater) getLocalVersion() (string, string, error) {
 	// Find sing-box executable path
 	rootDir := u.cacheDir

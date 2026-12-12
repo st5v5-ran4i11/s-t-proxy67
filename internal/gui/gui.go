@@ -340,6 +340,7 @@ const indexHTML = `
 			<div class="tab" data-tab="tServices" onclick="switchTab(this)">СЕРВИСЫ</div>
 			<div class="tab" data-tab="tServer" onclick="switchTab(this)">СЕРВЕР</div>
 			<div class="tab" data-tab="tAWG" onclick="switchTab(this)">AWG/WARP</div>
+			<div class="tab" data-tab="tUpdate" onclick="switchTab(this)">ОБНОВЛЕНИЕ</div>
 		</div>
 
 		<div class="tab-pane active" id="tPipeline">
@@ -422,11 +423,6 @@ const indexHTML = `
 				<label>Лёгкий: мин. нод на сервис:</label>
 				<input type="number" id="lightTarget">
 			</div>
-
-			<label class="share-row" style="margin-top:8px">
-				<input type="checkbox" id="runBothModes" checked>
-				<span>Генерировать для обоих режимов (home + mobile)</span>
-			</label>
 		</div>
 
 		<div class="tab-pane" id="tServices">
@@ -460,7 +456,28 @@ const indexHTML = `
 			</div>
 
 			<div class="grid-services" id="awgServicesGrid"></div>
-		</div></div>
+		</div>
+
+		<div class="tab-pane" id="tUpdate">
+			<div class="section-label">Обновление sing-box-lx</div>
+
+			<div class="form-row" style="display:flex;justify-content:space-between;align-items:center">
+				<div>
+					<div style="font-size:12px;color:#94a3b8">Текущая версия:</div>
+					<div id="currentVersion" style="font-family:monospace;font-size:13px;color:#f8fafc">—</div>
+				<div style="font-size:12px;color:#94a3b8;margin-top:6px">Доступная версия:</div>
+				<div id="newVersion" style="font-family:monospace;font-size:13px;color:#f8fafc">—</div>
+				</div>
+				<button
+					id="checkUpdateBtn"
+					style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;white-space:nowrap"
+					onclick="checkSingBoxUpdate()"
+				>Проверить обновления</button>
+			</div>
+
+			<div id="updateStatus" style="font-size:12px;margin-top:10px;color:#94a3b8"></div>
+		</div>
+	</div>
 	</div>
 
 	<button
@@ -503,6 +520,10 @@ const indexHTML = `
 			if (element) {
 				element.checked = checked;
 			}
+		}
+
+		function checkSingBoxUpdate() {
+			window.backendCheckUpdate();
 		}
 
 		// Сворачиваемая панель: стрелка + скрытие тела
@@ -617,7 +638,8 @@ const indexHTML = `
 
 		// Заполняет сетку AWG (awgServicesGrid) теми же сервисами из конфига.
 		// Галочки = в какие файлы сервисов записывать AWG-ноды.
-		function initAWGServices(allServices) {
+		// Восстанавливает сохранённое состояние чекбоксов.
+		function initAWGServices(allServices, awgEnabled, awgServices) {
 			var grid = document.getElementById("awgServicesGrid");
 
 			if (!grid) {
@@ -626,14 +648,24 @@ const indexHTML = `
 
 			grid.innerHTML = "";
 
+			// Восстанавливаем состояние главного чекбокса AWG.
+			var mainChk = document.getElementById("awgEnabled");
+
+			if (mainChk && awgEnabled !== undefined) {
+				mainChk.checked = awgEnabled;
+			}
+
 			for (var i = 0; i < allServices.length; i++) {
 				var service = allServices[i].toLowerCase();
+
+				// Чекбокс отмечен только если сервис в списке awgServices.
+				var checked = (awgServices && awgServices.indexOf(service) >= 0) ? "checked" : "";
 
 				grid.innerHTML +=
 					"<label class='checkbox-item'>" +
 						"<input type='checkbox' id='awgChk_" +
 						service +
-						"' checked>" +
+						"' " + checked + ">" +
 						"<span>" +
 						allServices[i].toUpperCase() +
 						"</span>" +
@@ -768,9 +800,6 @@ const indexHTML = `
 				tvEnabled:
 					document.getElementById("tvEnabled").checked,
 
-				runBothModes:
-					document.getElementById("runBothModes").checked,
-
 				awg: {
 					enabled: document.getElementById("awgEnabled").checked,
 					services: []
@@ -841,7 +870,6 @@ type PipeData struct {
 	LightTarget    int      `json:"lightTarget"`
 	RunShareServer bool     `json:"runShareServer"`
 	TVEnabled      bool     `json:"tvEnabled"`
-	RunBothModes   bool     `json:"runBothModes"`
 	Services       []string `json:"services"`
 	AWG            AWGData  `json:"awg"`
 }
@@ -904,6 +932,58 @@ func (g *GUI) ShowAndRun() {
 		}
 	})
 
+	g.wv.Bind("backendCheckUpdate", func() {
+		// Запускаем проверку обновления sing-box-lx.
+		if g.updater == nil {
+			g.wv.Dispatch(func() {
+				g.wv.Eval(`document.getElementById('updateStatus').textContent = 'ОБНОВЛЕНИЕ: updater не инициализирован'; document.getElementById('updateStatus').style.color = '#f87171'`)
+			})
+			return
+		}
+
+		g.wv.Dispatch(func() {
+			g.wv.Eval(`document.getElementById('updateStatus').textContent = 'ОБНОВЛЕНИЕ: проверяю...'; document.getElementById('updateStatus').style.color = '#94a3b8'`)
+		})
+
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+
+		report, err := g.updater.CheckIfNeeded(ctx)
+		if err != nil {
+			g.wv.Dispatch(func() {
+				g.wv.Eval(fmt.Sprintf("document.getElementById('updateStatus').textContent = 'Ошибка: %s'; document.getElementById('updateStatus').style.color = '#f87171'", err.Error()))
+			})
+			return
+		}
+
+		if report.LocalVersion != "" {
+			g.wv.Dispatch(func() {
+				g.wv.Eval(fmt.Sprintf("document.getElementById('currentVersion').textContent = '%s'", report.LocalVersion))
+			})
+		}
+
+		if report.UpdateNeeded {
+			g.wv.Dispatch(func() {
+				g.wv.Eval(fmt.Sprintf("document.getElementById('newVersion').textContent = '%s'; document.getElementById('updateStatus').textContent = 'Доступно обновление: %s'; document.getElementById('updateStatus').style.color = '#fbbf24'", report.RemoteVersion, report.RemoteVersion))
+			})
+
+			report2, applyErr := g.updater.DownloadAndApply(ctx, report)
+			if applyErr != nil {
+				g.wv.Dispatch(func() {
+					g.wv.Eval(fmt.Sprintf("document.getElementById('updateStatus').textContent = 'Ошибка: %s'; document.getElementById('updateStatus').style.color = '#f87171'", applyErr.Error()))
+				})
+			} else if report2.Applied {
+				g.wv.Dispatch(func() {
+					g.wv.Eval(fmt.Sprintf("document.getElementById('updateStatus').textContent = 'Обновлено до %s'; document.getElementById('updateStatus').style.color = '#4ade80'; document.getElementById('currentVersion').textContent = '%s'", report2.RemoteVersion, report2.RemoteVersion))
+				})
+			}
+		} else {
+			g.wv.Dispatch(func() {
+				g.wv.Eval(fmt.Sprintf("document.getElementById('newVersion').textContent = '%s'; document.getElementById('updateStatus').textContent = 'У вас последняя версия'; document.getElementById('updateStatus').style.color = '#4ade80'", report.RemoteVersion))
+			})
+		}
+	})
+
 	g.wv.Bind("backendChangeProfile", func(mode string) {
 		g.mu.Lock()
 
@@ -913,6 +993,12 @@ func (g *GUI) ShowAndRun() {
 			} else {
 				g.cfg.NetworkMode = "home"
 			}
+			g.mu.Unlock()
+
+			g.wv.Dispatch(func() {
+				g.updateUIFields()
+			})
+			return
 		}
 
 		g.mu.Unlock()
@@ -980,7 +1066,6 @@ func (g *GUI) handleBackendStart(jsonData string) {
 
 	g.cfg.RunShareServer = data.RunShareServer
 	g.cfg.TV.Enabled = data.TVEnabled
-	g.cfg.RunBothModes = data.RunBothModes
 
 	// Режим проверки (лёгкий/полный) и цель лёгкого режима
 	if data.CheckMode != "light" {
@@ -1518,8 +1603,28 @@ func (g *GUI) updateUIFields() {
 		string(enabledServicesJSON),
 	))
 
+	// AWG-сервисы: восстанавливаем сохранённое состояние чекбоксов.
+	awgEnabled := cfg.AWG.Enabled
+	awgServices := cfg.AWG.Services
+	if awgServices == nil {
+		awgServices = []string{}
+	}
+
+	awgEnabledJSON, _ := json.Marshal(awgEnabled)
+	awgServicesJSON, _ := json.Marshal(awgServices)
+
 	wv.Eval(fmt.Sprintf(
-		"initAWGServices(%s)",
+		"initAWGServices(%s, %s, %s)",
 		string(allServicesJSON),
+		string(awgEnabledJSON),
+		string(awgServicesJSON),
 	))
+
+	// Текущая/новая версии sing-box-lx (для вкладки ОБНОВЛЕНИЕ).
+	if g.updater != nil {
+		localVersion, _, _ := g.updater.GetCurrentVersion()
+		if localVersion != "" {
+			wv.Eval(fmt.Sprintf("document.getElementById('currentVersion').textContent = '%s'", localVersion))
+		}
+	}
 }

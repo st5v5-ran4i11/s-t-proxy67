@@ -93,7 +93,6 @@ type Config struct {
 	TV                 TVSettings        `yaml:"tv"`
 	AWG                AWGSettings       `yaml:"awg"`
 	SingBoxUpdater     SingBoxUpdaterSettings `yaml:"singbox_updater"`
-	RunBothModes       bool              `yaml:"run_both_modes"` // если false — гоняем только active mode
 	AllServices        map[string]string `yaml:"all_services"`
 
 	Fetcher struct {
