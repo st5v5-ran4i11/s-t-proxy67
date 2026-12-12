@@ -9,15 +9,17 @@ import (
 )
 
 type ProfileSettings struct {
-	ParseWorkers      int      `yaml:"parser_workers"`
-	FetcherWorkers    int      `yaml:"fetcher_workers"`
-	TCPWorkers        int      `yaml:"tcp_workers"`
-	TCPTimeoutMs      int      `yaml:"tcp_timeout_ms"`
-	DeepNodesParallel int      `yaml:"deep_nodes_parallel"`
-	DeepTimeoutSec    int      `yaml:"deep_timeout_sec"`
-	MaxOutputLimit    int      `yaml:"max_output_limit"`
-	StableOutputLimit int      `yaml:"stable_output_limit"`
-	EnabledServices   []string `yaml:"enabled_services"`
+	ParseWorkers          int      `yaml:"parser_workers"`
+	FetcherWorkers        int      `yaml:"fetcher_workers"`
+	TCPWorkers            int      `yaml:"tcp_workers"`
+	TCPTimeoutMs          int      `yaml:"tcp_timeout_ms"`
+	DeepNodesParallel     int      `yaml:"deep_nodes_parallel"`
+	DeepTimeoutSec        int      `yaml:"deep_timeout_sec"`
+	DeepRequestsPerService int      `yaml:"deep_requests_per_service"`
+	DeepMinSuccessRate    float64  `yaml:"deep_min_success_rate"`
+	MaxOutputLimit        int      `yaml:"max_output_limit"`
+	StableOutputLimit     int      `yaml:"stable_output_limit"`
+	EnabledServices       []string `yaml:"enabled_services"`
 }
 
 // TVSettings управляет генерацией tv.txt (только YouTube, только домашний режим).
@@ -193,6 +195,16 @@ func (c *Config) GetDeepWorkersCount() int {
 	return count
 }
 
+// normalizeProfile устанавливает дефолтные значения для параметров проверки.
+func (c *Config) normalizeProfile(p *ProfileSettings) {
+	if p.DeepRequestsPerService <= 0 {
+		p.DeepRequestsPerService = 1
+	}
+	if p.DeepMinSuccessRate <= 0 {
+		p.DeepMinSuccessRate = 1.0
+	}
+}
+
 // Validate проверяет критически важные параметры на нулевые значения,
 // предотвращая деление на ноль и бесконечные циклы в конвейере.
 func (c *Config) Validate() error {
@@ -255,6 +267,9 @@ func Load(path string) (*Config, error) {
 	if cfg.AWG.WARPPorts == nil {
 		cfg.AWG.WARPPorts = []int{4500, 1701, 80, 443, 2408, 500}
 	}
+
+	cfg.normalizeProfile(&cfg.HomeProfile)
+	cfg.normalizeProfile(&cfg.MobileProfile)
 
 	cfg.Weights.normalize()
 

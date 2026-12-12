@@ -217,6 +217,18 @@ func (e *Engine) pipeline(ctx context.Context) error {
 
 // runModePipeline runs parse → TCP check → deep check → output for a single mode.
 func (e *Engine) runModePipeline(ctx context.Context, mode string, processedStrings []string) error {
+	// In light mode, set DEEP CHECK total early so the progress bar advances gradually.
+	if e.cfg.IsLightMode() {
+		profile := e.cfg.GetProfile(mode)
+		numServices := len(profile.EnabledServices)
+		if numServices == 0 {
+			numServices = 1
+		}
+		total := e.cfg.EffectiveLightTarget() * numServices
+		if total > 0 {
+			e.pm.SetTotal("DEEP CHECK", total)
+		}
+	}
 	profile := e.cfg.GetProfile(mode)
 
 	services := make(map[string]string, len(profile.EnabledServices))
@@ -297,7 +309,7 @@ func (e *Engine) runModePipeline(ctx context.Context, mode string, processedStri
 	}()
 	candidates := mergeNodeStreams(ctx, existing, tcp)
 
-	deepChecker := deep.NewDeepChecker(e.singboxPath(), filepath.Join(e.root, "data", "cache"), e.cfg.GetDeepWorkersCount(), time.Duration(profile.DeepTimeoutSec)*time.Second, services)
+	deepChecker := deep.NewDeepChecker(e.singboxPath(), filepath.Join(e.root, "data", "cache"), e.cfg.GetDeepWorkersCount(), time.Duration(profile.DeepTimeoutSec)*time.Second, services, &profile)
 	results := deepChecker.StreamDeepCheck(checkCtx, candidates, e.pm, pool, e.gate)
 
 	// Record source attribution for every deep result so the weight store

@@ -858,6 +858,8 @@ type GUI struct {
 	mu           sync.Mutex
 	isProcessing bool
 	updater      *singbox.Updater
+	lastEtaPush time.Time
+	etaCache     string
 }
 
 type PipeData struct {
@@ -1226,6 +1228,12 @@ func (g *GUI) finishRun(status string) {
 			g.wv.Eval(fmt.Sprintf("window.currentRunState=%q;setRunState(%q);setStagePaused(true)", status, status))
 		})
 	}
+
+	// Сброс трекера ETA на следующий запуск.
+	g.mu.Lock()
+	g.lastEtaPush = time.Time{}
+	g.etaCache = ""
+	g.mu.Unlock()
 }
 
 // combineProcessingStages сводит три внутренних потоковых компонента в одну строку GUI.
@@ -1397,8 +1405,8 @@ func (g *GUI) updateProgress() {
 			// Определяем фракцию для стадии:
 			// - Waiting → 0
 			// - Done → 1
-			// - Running with известным Total → processed/total
-			// - Running с unknown total → 0.5 (в середине банды)
+			// - Running with известным Total → processed/total (clamp 0..1)
+			// - Running с unknown total → 0 (резерв, не прыжок вверх)
 			var frac float64
 			switch {
 			case st.State == progress.Waiting:
@@ -1407,8 +1415,12 @@ func (g *GUI) updateProgress() {
 				frac = 1
 			case st.Total != progress.UnknownTotal && st.Total > 0:
 				frac = float64(st.Processed) / float64(st.Total)
-			default: // Running && unknown total
-				frac = 0.5
+
+				if frac > 1.0 {
+					frac = 1.0
+				}
+			default: // Running && unknown total — резерв, не прыжок вверх
+				frac = 0
 			}
 
 			switch st.Name {
@@ -1432,18 +1444,28 @@ func (g *GUI) updateProgress() {
 			overallPercent = -1
 		}
 
-		// ETA: остаток DEEP CHECK / текущая скорость
+		// ETA: обновляем не чаще 1 секунды.
 		var etaText string
 
 		if !deepStage.Done && deepStage.Total > 0 && deepStage.Processed > 0 {
-			if elapsed := time.Since(deepStage.StartedAt).Seconds(); elapsed > 1 {
-				rate := float64(deepStage.Processed) / elapsed
+			if time.Since(deepStage.StartedAt).Seconds() > 1 {
+				rate := float64(deepStage.Processed) / time.Since(deepStage.StartedAt).Seconds()
 
 				if rate > 0 {
 					remain := (float64(deepStage.Total) - float64(deepStage.Processed)) / rate
-					etaText = formatEta(remain)
+					newEta := formatEta(remain)
+
+					if newEta != "" && (time.Since(g.lastEtaPush) >= time.Second || g.lastEtaPush.IsZero()) {
+						g.lastEtaPush = time.Now()
+						g.etaCache = newEta
+					}
 				}
 			}
+
+			etaText = g.etaCache
+		} else if deepStage.Done {
+			// Deep завершён — сбрасываем кэш, чтобы не показывать устаревшее ETA.
+			g.etaCache = ""
 		}
 
 		p, e := overallPercent, etaText

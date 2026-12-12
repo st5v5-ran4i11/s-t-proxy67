@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/st5v5-ran4i11/Skibidi_toilet_VPN/internal/config"
 	"github.com/st5v5-ran4i11/Skibidi_toilet_VPN/internal/core"
 	"github.com/st5v5-ran4i11/Skibidi_toilet_VPN/internal/logger"
 	"github.com/st5v5-ran4i11/Skibidi_toilet_VPN/internal/model" // ПОДКЛЮЧЕНО
@@ -28,6 +29,7 @@ type DeepChecker struct {
 	Workers        int
 	Timeout        time.Duration
 	ActiveServices map[string]string
+	cfg            *config.ProfileSettings
 }
 
 func NewDeepChecker(
@@ -36,6 +38,7 @@ func NewDeepChecker(
 	workers int,
 	timeout time.Duration,
 	services map[string]string,
+	cfg *config.ProfileSettings,
 ) *DeepChecker {
 	if workers < 1 {
 		workers = 1
@@ -51,6 +54,7 @@ func NewDeepChecker(
 		Workers:        workers,
 		Timeout:        timeout,
 		ActiveServices: services,
+		cfg:            cfg,
 	}
 }
 
@@ -327,7 +331,10 @@ func (d *DeepChecker) AdvancedCheck(
 	// ============================================================
 	// Проверка сервисов
 	// ============================================================
-	const runsPerService = 1
+	var (
+		runsPerService = d.cfg.DeepRequestsPerService
+		minSuccessRate = d.cfg.DeepMinSuccessRate
+	)
 
 	var (
 		totalLatency    time.Duration
@@ -353,7 +360,11 @@ func (d *DeepChecker) AdvancedCheck(
 		go func() {
 			defer serviceWG.Done()
 			defer func() { <-serviceSem }()
-			var serviceLatency time.Duration
+
+			var (
+				serviceLatency   time.Duration
+				serviceSuccesses int
+			)
 
 			for i := 0; i < runsPerService; i++ {
 				if cmdCtx.Err() != nil {
@@ -366,11 +377,14 @@ func (d *DeepChecker) AdvancedCheck(
 				totalRequests++
 				if ok {
 					successRequests++
+					serviceSuccesses++
 					serviceLatency += latency
 				}
 				mu.Unlock()
 
-				if !ok {
+				if !ok && runsPerService > 1 {
+					// Продолжаем остальные запросы для оценки стабильности
+				} else if !ok && runsPerService == 1 {
 					return
 				}
 
@@ -381,10 +395,14 @@ func (d *DeepChecker) AdvancedCheck(
 				}
 			}
 
-			mu.Lock()
-			totalLatency += serviceLatency
-			localSuccessMap[serviceName] = true
-			mu.Unlock()
+			// Проверяем порог стабильности для сервиса
+			serviceRate := float64(serviceSuccesses) / float64(runsPerService)
+			if serviceRate >= minSuccessRate && serviceSuccesses > 0 {
+				mu.Lock()
+				totalLatency += serviceLatency
+				localSuccessMap[serviceName] = true
+				mu.Unlock()
+			}
 		}()
 	}
 
