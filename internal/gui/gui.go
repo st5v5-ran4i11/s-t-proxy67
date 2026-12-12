@@ -323,6 +323,87 @@ const indexHTML = `
 		.tab-pane.active {
 			display: block;
 		}
+
+		/* Блок настроек в виде папки: синяя окантовка с «язычком» наверху */
+		.folder-card {
+			position: relative;
+			border: 1.5px solid #60CDFF;
+			border-radius: 8px;
+			padding: 14px 12px 16px 12px;
+			margin-top: 26px;
+		}
+
+		.folder-tab {
+			position: absolute;
+			top: -25px;
+			left: 16px;
+			height: 26px;
+			box-sizing: border-box;
+			margin: 0;
+			padding: 4px 14px;
+			display: flex;
+			align-items: center;
+			background: #202020;
+			border: 1.5px solid #60CDFF;
+			border-bottom: none;
+			border-radius: 8px 8px 0 0;
+			color: #60CDFF;
+			font-weight: 600;
+		}
+
+		/* Вкладка «Обновление» — в едином стиле остальных панелей */
+		.upd-block {
+			background-color: #1A1A1A;
+			border: 1px solid #2F2F2F;
+			border-radius: 6px;
+			padding: 10px;
+			margin-bottom: 15px;
+		}
+
+		.ver-row {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			font-size: 13px;
+			color: #FFFFFF;
+			padding: 3px 0;
+		}
+
+		.ver-row + .ver-row {
+			margin-top: 6px;
+		}
+
+		.ver-value {
+			font-family: monospace;
+			font-size: 13px;
+			color: #f8fafc;
+		}
+
+		.upd-btn {
+			background-color: #60CDFF;
+			color: #000000;
+			border: none;
+			border-radius: 4px;
+			width: 100%;
+			height: 38px;
+			font-size: 13px;
+			font-weight: bold;
+			cursor: pointer;
+		}
+
+		.upd-btn:disabled {
+			background-color: #2F2F2F;
+			color: #A0A0A0;
+			cursor: not-allowed;
+		}
+
+		.upd-status {
+			font-size: 13px;
+			margin-top: 8px;
+			color: #A0A0A0;
+			min-height: 16px;
+			text-align: center;
+		}
 	</style>
 </head>
 
@@ -330,10 +411,11 @@ const indexHTML = `
 
 	<div class="title">Параметры Конвейера VPN</div>
 
-	<div class="panel-header open" id="settingsHeader" onclick="togglePanel('settingsHeader','settingsBody')">
-		<span class="panel-arrow"></span>НАСТРОЙКИ КОНВЕЙЕРА
-	</div>
-	<div class="panel-body" id="settingsBody">
+	<div class="folder-card">
+		<div class="panel-header folder-tab open" id="settingsHeader" onclick="togglePanel('settingsHeader','settingsBody')">
+			<span class="panel-arrow"></span>НАСТРОЙКИ КОНВЕЙЕРА
+		</div>
+		<div class="panel-body" id="settingsBody">
 		<div class="tab-bar">
 			<div class="tab active" data-tab="tPipeline" onclick="switchTab(this)">КОНВЕЙЕР</div>
 			<div class="tab" data-tab="tMode" onclick="switchTab(this)">РЕЖИМ</div>
@@ -461,24 +543,27 @@ const indexHTML = `
 		<div class="tab-pane" id="tUpdate">
 			<div class="section-label">Обновление sing-box-lx</div>
 
-			<div class="form-row" style="display:flex;justify-content:space-between;align-items:center">
-				<div>
-					<div style="font-size:12px;color:#94a3b8">Текущая версия:</div>
-					<div id="currentVersion" style="font-family:monospace;font-size:13px;color:#f8fafc">—</div>
-				<div style="font-size:12px;color:#94a3b8;margin-top:6px">Доступная версия:</div>
-				<div id="newVersion" style="font-family:monospace;font-size:13px;color:#f8fafc">—</div>
+			<div class="upd-block">
+				<div class="ver-row">
+					<label>Текущая версия:</label>
+					<span id="currentVersion" class="ver-value">—</span>
 				</div>
-				<button
-					id="checkUpdateBtn"
-					style="padding:8px 14px;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:13px;white-space:nowrap"
-					onclick="checkSingBoxUpdate()"
-				>Проверить обновления</button>
+				<div class="ver-row">
+					<label>Доступная версия:</label>
+					<span id="newVersion" class="ver-value">—</span>
+				</div>
 			</div>
 
-			<div id="updateStatus" style="font-size:12px;margin-top:10px;color:#94a3b8"></div>
+			<button
+				class="upd-btn"
+				id="checkUpdateBtn"
+				onclick="checkSingBoxUpdate()"
+			>Проверить обновления</button>
+
+			<div id="updateStatus" class="upd-status"></div>
 		</div>
-	</div>
-	</div>
+		</div>
+		</div>
 
 	<button
 		class="start-btn"
@@ -835,6 +920,30 @@ const indexHTML = `
 				JSON.stringify(data)
 			);
 		}
+
+		// Подстройка высоты окна под контент (ResizeObserver на body).
+		var fitPending = false;
+		function requestFit() {
+			if (fitPending) return;
+			fitPending = true;
+			requestAnimationFrame(function() {
+				fitPending = false;
+				if (window.backendFitHeight) {
+					window.backendFitHeight(
+						document.body.scrollHeight
+					);
+				}
+			});
+		}
+
+		if (typeof ResizeObserver !== "undefined") {
+			new ResizeObserver(requestFit).observe(
+				document.body
+			);
+		}
+
+		window.addEventListener("load", requestFit);
+		requestFit();
 	</script>
 
 </body>
@@ -860,6 +969,7 @@ type GUI struct {
 	updater      *singbox.Updater
 	lastEtaPush time.Time
 	etaCache     string
+	fitHeight    int
 }
 
 type PipeData struct {
@@ -933,6 +1043,22 @@ func (g *GUI) ShowAndRun() {
 		if g.controller != nil {
 			g.controller.Resume()
 		}
+	})
+	g.wv.Bind("backendFitHeight", func(height float64) {
+		if height < 40 {
+			return
+		}
+		h := int(height) + 6
+		g.mu.Lock()
+		if h == g.fitHeight {
+			g.mu.Unlock()
+			return
+		}
+		g.fitHeight = h
+		g.mu.Unlock()
+		g.wv.Dispatch(func() {
+			g.wv.SetSize(560, h, webview.HintNone)
+		})
 	})
 	g.wv.Bind("backendClose", func() {
 		if g.controller != nil {
