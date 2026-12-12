@@ -187,6 +187,12 @@ func (e *Engine) pipeline(ctx context.Context) error {
 	// aggregated stats update the weight store after both modes finish.
 	e.srcMap = fetcher.NewSourceMap()
 	f.SetSourceMap(e.srcMap)
+
+	// Light mode: fetch only the top-N weighted sources instead of limiting
+	// by live-node count. Sources are already weighted from previous runs.
+	if e.cfg.IsLightMode() {
+		f.LimitSources(e.cfg.EffectiveLightMaxSources())
+	}
 	raw := f.StreamFetch(ctx, dedup)
 	collected := collector.Stream(ctx, raw, e.pm)
 	processed := coreprocessor.Stream(ctx, collected, e.pm)
@@ -217,18 +223,6 @@ func (e *Engine) pipeline(ctx context.Context) error {
 
 // runModePipeline runs parse → TCP check → deep check → output for a single mode.
 func (e *Engine) runModePipeline(ctx context.Context, mode string, processedStrings []string) error {
-	// In light mode, set DEEP CHECK total early so the progress bar advances gradually.
-	if e.cfg.IsLightMode() {
-		profile := e.cfg.GetProfile(mode)
-		numServices := len(profile.EnabledServices)
-		if numServices == 0 {
-			numServices = 1
-		}
-		total := e.cfg.EffectiveLightTarget() * numServices
-		if total > 0 {
-			e.pm.SetTotal("DEEP CHECK", total)
-		}
-	}
 	profile := e.cfg.GetProfile(mode)
 
 	services := make(map[string]string, len(profile.EnabledServices))
@@ -272,8 +266,7 @@ func (e *Engine) runModePipeline(ctx context.Context, mode string, processedStri
 		}
 	}()
 
-	// checkCtx can be cancelled early by the light-mode cutoff without
-	// stopping the output consumer.
+	// checkCtx is a cancellable copy of ctx for the check pipeline stages.
 	checkCtx, checkCancel := context.WithCancel(ctx)
 	defer checkCancel()
 
@@ -316,12 +309,6 @@ func (e *Engine) runModePipeline(ctx context.Context, mode string, processedStri
 	// is updated in both modes.
 	results = e.recordResults(results)
 
-	// In light mode, stop the check pipeline once the per-service target has been
-	// reached, then let the consumer flush all collected results to disk.
-	if e.cfg.IsLightMode() && len(services) > 0 {
-		results = e.lightCutoff(ctx, results, checkCancel, services)
-	}
-
 	outDir := filepath.Join(e.root, "output", e.cfg.SubscriptionsDir())
 	return output.PipelineConsumer(ctx, results, outDir, mode, profile.MaxOutputLimit, profile.StableOutputLimit, filepath.Join(e.root, "data", "history"), e.pm, services, e.cfg.TV.Enabled)
 }
@@ -339,55 +326,6 @@ func (e *Engine) recordResults(in <-chan model.FinalResult) <-chan model.FinalRe
 				e.srcMap.RecordResult(r.Node.Raw, r.Alive)
 			}
 			out <- r
-		}
-	}()
-
-	return out
-}
-
-// lightCutoff wraps the deep results in light mode: when every enabled
-// service has at least LightMinPerService alive nodes, checkCancel stops the
-// check pipeline early to save time. Results already received are still
-// forwarded so the consumer can write them out.
-func (e *Engine) lightCutoff(ctx context.Context, in <-chan model.FinalResult, checkCancel context.CancelFunc, services map[string]string) <-chan model.FinalResult {
-	target := e.cfg.EffectiveLightTarget()
-	out := make(chan model.FinalResult, 128)
-
-	var stopOnce sync.Once
-
-	go func() {
-		defer close(out)
-		defer checkCancel()
-		alive := make(map[string]int, len(services))
-		for r := range in {
-			if r.Alive {
-				for svc := range r.SuccessServices {
-					alive[svc]++
-				}
-				if len(alive) >= len(services) {
-					reached := true
-					for svc := range services {
-						if alive[svc] < target {
-							reached = false
-							break
-						}
-					}
-					if reached {
-						stopOnce.Do(func() {
-							checkCancel()
-							if logger.Log != nil {
-								logger.Log.Info("light mode target reached, stopping check pipeline", zap.Int("target", target))
-							}
-						})
-						break
-					}
-				}
-			}
-			select {
-			case out <- r:
-			case <-ctx.Done():
-				return
-			}
 		}
 	}()
 

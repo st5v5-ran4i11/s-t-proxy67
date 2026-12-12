@@ -9,6 +9,7 @@ network_mode: home
 run_share_server: true
 check_mode: full
 light_min_per_service: 50
+light_max_sources: 10
 weights:
     success_factor: 1.01
     fail_factor: 0.7

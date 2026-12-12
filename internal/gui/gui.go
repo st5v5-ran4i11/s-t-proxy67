@@ -419,9 +419,9 @@ const indexHTML = `
 				</label>
 			</div>
 
-			<div class="form-row" id="lightTargetRow">
-				<label>Лёгкий: мин. нод на сервис:</label>
-				<input type="number" id="lightTarget">
+			<div class="form-row" id="lightSourcesRow">
+				<label>Лёгкий: источников к проверке:</label>
+				<input type="number" id="lightMaxSources">
 			</div>
 		</div>
 
@@ -573,7 +573,7 @@ const indexHTML = `
 
 		function onCheckModeChange() {
 			var isLight = document.getElementById("chkModeLight").checked;
-			var row = document.getElementById("lightTargetRow");
+			var row = document.getElementById("lightSourcesRow");
 
 			if (row) {
 				row.style.opacity = isLight ? "1" : "0.4";
@@ -789,9 +789,9 @@ const indexHTML = `
 						? "light"
 						: "full",
 
-				lightTarget:
+				lightMaxSources:
 					parseInt(
-						document.getElementById("lightTarget").value
+						document.getElementById("lightMaxSources").value
 					) || 0,
 
 				runShareServer:
@@ -869,7 +869,7 @@ type PipeData struct {
 	Timeout        int      `json:"timeout"`
 	TcpTimeoutMs   int      `json:"tcpTimeout"`
 	CheckMode      string   `json:"checkMode"`
-	LightTarget    int      `json:"lightTarget"`
+	LightMaxSources int      `json:"lightMaxSources"`
 	RunShareServer bool     `json:"runShareServer"`
 	TVEnabled      bool     `json:"tvEnabled"`
 	Services       []string `json:"services"`
@@ -1074,10 +1074,10 @@ func (g *GUI) handleBackendStart(jsonData string) {
 		data.CheckMode = "full"
 	}
 	g.cfg.CheckMode = data.CheckMode
-	if data.LightTarget < 1 {
-		data.LightTarget = 5
+	if data.LightMaxSources < 1 {
+		data.LightMaxSources = 10
 	}
-	g.cfg.LightMinPerService = data.LightTarget
+	g.cfg.LightMaxSources = data.LightMaxSources
 
 	// Общий таймаут TCP-отсева (мс)
 	if data.TcpTimeoutMs < 1 {
@@ -1531,7 +1531,7 @@ func (g *GUI) updateUIFields() {
 	deepParallel := profile.DeepNodesParallel
 	deepTimeout := profile.DeepTimeoutSec
 	checkMode := cfg.CheckMode
-	lightTarget := cfg.EffectiveLightTarget()
+	lightMaxSources := cfg.EffectiveLightMaxSources()
 
 	enabledServices := append(
 		[]string(nil),
@@ -1605,8 +1605,8 @@ func (g *GUI) updateUIFields() {
 	))
 
 	wv.Eval(fmt.Sprintf(
-		"setFieldValue('lightTarget', '%d')",
-		lightTarget,
+		"setFieldValue('lightMaxSources', '%d')",
+		lightMaxSources,
 	))
 
 	wv.Eval(fmt.Sprintf(

@@ -91,6 +91,7 @@ type Config struct {
 	RunShareServer     bool              `yaml:"run_share_server"`
 	CheckMode          string            `yaml:"check_mode"` // light | full
 	LightMinPerService int               `yaml:"light_min_per_service"`
+	LightMaxSources    int               `yaml:"light_max_sources"`
 	Weights            WeightsSettings   `yaml:"weights"`
 	TV                 TVSettings        `yaml:"tv"`
 	AWG                AWGSettings       `yaml:"awg"`
@@ -177,6 +178,15 @@ func (c *Config) EffectiveLightTarget() int {
 	return c.LightMinPerService
 }
 
+// EffectiveLightMaxSources returns how many top-weighted sources light mode
+// fetches and checks (always >= 1).
+func (c *Config) EffectiveLightMaxSources() int {
+	if c.LightMaxSources < 1 {
+		return 10
+	}
+	return c.LightMaxSources
+}
+
 // GetDeepWorkersCount вычисляет воркеры с ограничением сверху (Максимум 25 процессов),
 // чтобы защитить операционную систему от исчерпания сокетов и сетевых дескрипторов.
 func (c *Config) GetDeepWorkersCount() int {
@@ -250,6 +260,9 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.LightMinPerService < 1 {
 		cfg.LightMinPerService = 5
+	}
+	if cfg.LightMaxSources < 1 {
+		cfg.LightMaxSources = 10
 	}
 	// AWG дефолты: если поля не заданы — используем полные наборы.
 	if cfg.AWG.Modes == nil {

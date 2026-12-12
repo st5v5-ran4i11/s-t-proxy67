@@ -27,6 +27,8 @@ type Fetcher struct {
 	gate    core.Gate
 	client  *http.Client
 	srcMap  *SourceMap
+	// sourceLimit caps the number of top-weighted sources fetched (light mode).
+	sourceLimit int
 }
 
 // SetSourceMap enables per-line source attribution during fetch.
@@ -34,6 +36,10 @@ func (f *Fetcher) SetSourceMap(m *SourceMap) { f.srcMap = m }
 
 // SourceMap returns the attribution map (may be nil).
 func (f *Fetcher) SourceMap() *SourceMap { return f.srcMap }
+
+// LimitSources restricts the fetch to the first n sources in weighted order
+// (best sources first). Set after New, before StreamFetch. 0 = no limit.
+func (f *Fetcher) LimitSources(n int) { f.sourceLimit = n }
 
 func New(
 	cfg *config.Config,
@@ -135,6 +141,18 @@ func (f *Fetcher) StreamFetch(
 	// достижении цели.
 	if ws := LoadWeights(filepath.Join(f.cfg.Paths.Data, "source_weights.json")); ws != nil {
 		sources = ws.OrderSources(sources)
+	}
+
+	// Лёгкий режим: проверяем только топ-N источников с наивысшими весами.
+	if f.sourceLimit > 0 && len(sources) > f.sourceLimit {
+		if logger.Log != nil {
+			logger.Log.Info(
+				"Light mode: fetch limited to top weighted sources",
+				zap.Int("limit", f.sourceLimit),
+				zap.Int("total_unique_sources", len(sources)),
+			)
+		}
+		sources = sources[:f.sourceLimit]
 	}
 
 	// Total должен отражать фактическое число уникальных URL,
