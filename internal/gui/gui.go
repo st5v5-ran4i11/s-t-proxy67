@@ -892,16 +892,25 @@ func New(cfg *config.Config, controller Controller) *GUI {
 }
 
 func (g *GUI) ShowAndRun() {
-	// Проверяем обновления sing-box-lx при старте.
-	if g.updater != nil && g.cfg.SingBoxUpdater.AutoCheck {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		report, err := g.updater.CheckIfNeeded(ctx)
-		cancel()
-		if err != nil {
-			logger.Log.Warn("sing-box update check failed", zap.Error(err))
-		} else if report.UpdateNeeded {
-			logger.Log.Info("sing-box update available", zap.String("version", report.RemoteVersion))
-			_, _ = g.updater.DownloadAndApply(ctx, report)
+	// При старте: проверяем обновления sing-box-lx, а если sing-box.exe
+	// отсутствует — скачиваем последнюю версию (независимо от AutoCheck).
+	if g.updater != nil {
+		missing := g.updater.ExeMissing()
+		if missing || g.cfg.SingBoxUpdater.AutoCheck {
+			// 180s — достаточно на скачивание релиза.
+			ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+			report, err := g.updater.CheckIfNeeded(ctx)
+			if err != nil {
+				logger.Log.Warn("sing-box update check failed", zap.Error(err))
+			} else if report.UpdateNeeded {
+				logger.Log.Info("downloading sing-box-lx",
+					zap.String("version", report.RemoteVersion),
+					zap.Bool("exe_missing", missing))
+				if _, derr := g.updater.DownloadAndApply(ctx, report); derr != nil {
+					logger.Log.Error("sing-box download failed", zap.Error(derr))
+				}
+			}
+			cancel()
 		}
 	}
 
@@ -961,6 +970,10 @@ func (g *GUI) ShowAndRun() {
 		if report.LocalVersion != "" {
 			g.wv.Dispatch(func() {
 				g.wv.Eval(fmt.Sprintf("document.getElementById('currentVersion').textContent = '%s'", report.LocalVersion))
+			})
+		} else {
+			g.wv.Dispatch(func() {
+				g.wv.Eval("document.getElementById('currentVersion').textContent = 'Не установлен'")
 			})
 		}
 

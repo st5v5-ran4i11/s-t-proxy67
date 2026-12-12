@@ -59,6 +59,17 @@ type Updater struct {
 	cacheDir string
 }
 
+// ExePath returns the managed sing-box executable path.
+func (u *Updater) ExePath() string {
+	return filepath.Join(u.cacheDir, "..", "..", "tools", "sing-box-lx", "sing-box.exe")
+}
+
+// ExeMissing reports whether the managed sing-box executable is absent.
+func (u *Updater) ExeMissing() bool {
+	_, err := os.Stat(u.ExePath())
+	return os.IsNotExist(err)
+}
+
 // NewUpdater creates new sing-box-lx updater.
 func NewUpdater(cfg config.SingBoxUpdaterSettings, logger *zap.Logger, cacheDir string) *Updater {
 	if cfg.GithubRepo == "" {
@@ -87,8 +98,8 @@ func (u *Updater) CheckIfNeeded(ctx context.Context) (*UpdateReport, error) {
 		cache = &CacheData{}
 	}
 
-	// Skip cache check if not needed
-	if !u.cfg.SkipCache && !u.shouldCheck(cache) {
+	// Skip cache check if not needed; a missing exe invalidates any cache.
+	if !u.cfg.SkipCache && !u.shouldCheck(cache) && !u.ExeMissing() {
 		u.logger.Info("skipping sing-box update check (cache still valid)")
 		return u.makeReportFromCache(cache), nil
 	}
@@ -126,14 +137,18 @@ func (u *Updater) CheckForUpdates(ctx context.Context) (*UpdateReport, error) {
 	// Get local version
 	localVersion, localSHA, err := u.getLocalVersion()
 	if err != nil {
-		report.Error = fmt.Errorf("failed to get local version: %w", err)
-		return report, nil
+		if os.IsNotExist(err) {
+			// sing-box.exe отсутствует — скачиваем последнюю версию.
+			report.UpdateNeeded = true
+		} else {
+			report.Error = fmt.Errorf("failed to get local version: %w", err)
+			return report, nil
+		}
+	} else {
+		report.LocalVersion = localVersion
+		report.LocalSHA256 = localSHA
+		report.UpdateNeeded = u.versionLessThan(localVersion, version)
 	}
-	report.LocalVersion = localVersion
-	report.LocalSHA256 = localSHA
-
-	// Check if update is needed
-	report.UpdateNeeded = u.versionLessThan(localVersion, version)
 
 	// Get remote SHA256
 	if report.UpdateNeeded {
@@ -247,11 +262,10 @@ func (u *Updater) GetCurrentVersion() (string, string, error) {
 }
 func (u *Updater) getLocalVersion() (string, string, error) {
 	// Find sing-box executable path
-	rootDir := u.cacheDir
-	singBoxPath := filepath.Join(rootDir, "..", "..", "tools", "sing-box-lx", "sing-box.exe")
+	singBoxPath := u.ExePath()
 
 	if _, err := os.Stat(singBoxPath); os.IsNotExist(err) {
-		return "", "", fmt.Errorf("sing-box not found at %s", singBoxPath)
+		return "", "", fmt.Errorf("sing-box not found at %s: %w", singBoxPath, err)
 	}
 
 	// Get file info for version (modification time as version)
