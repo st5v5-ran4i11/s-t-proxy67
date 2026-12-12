@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -182,6 +183,13 @@ const indexHTML = `
 			flex-wrap: wrap;
 		}
 
+		/* Поле подсчёта стадий: многострочный блок (сервисы deep) */
+		.stage-info {
+			white-space: pre-line;
+			text-align: right;
+			line-height: 1.5;
+		}
+
 		.progress-track {
 			background-color: #2F2F2F;
 			border-radius: 3px;
@@ -290,30 +298,42 @@ const indexHTML = `
 			font-size: 13px;
 		}
 
-		/* Вкладки настроек */
+		/* Вкладки-«ярлыки папок»: выступают над синей рамкой карточки */
 		.tab-bar {
 			display: flex;
-			gap: 4px;
-			border-bottom: 1px solid #2F2F2F;
-			margin-bottom: 10px;
+			gap: 5px;
+			position: relative;
+			top: -39px;
+			height: 28px;
 		}
 
 		.tab {
-			padding: 6px 14px;
-			font-size: 12px;
+			box-sizing: border-box;
+			height: 28px;
+			padding: 5px 10px;
+			font-size: 11px;
+			font-weight: 600;
 			color: #A0A0A0;
 			cursor: pointer;
 			user-select: none;
-			border: 1px solid #2F2F2F;
+			white-space: nowrap;
+			border: 1.5px solid #2F2F2F;
 			border-bottom: none;
-			border-radius: 6px 6px 0 0;
-			background: #1A1A1A;
+			border-radius: 7px 7px 0 0;
+			background: #2A2A2A;
+		}
+
+		.tab:hover {
+			color: #FFFFFF;
 		}
 
 		.tab.active {
-			color: #FFFFFF;
-			background: #252525;
+			color: #60CDFF;
+			background: #202020;
 			border-color: #60CDFF;
+			border-bottom: 1.5px solid #202020;
+			height: 29px;
+			margin-bottom: -1px;
 		}
 
 		.tab-pane {
@@ -324,31 +344,53 @@ const indexHTML = `
 			display: block;
 		}
 
-		/* Блок настроек в виде папки: синяя окантовка с «язычком» наверху */
+		/* Блок настроек в виде папки: синяя окантовка, ярлыки-вкладки сверху */
 		.folder-card {
 			position: relative;
 			border: 1.5px solid #60CDFF;
 			border-radius: 8px;
-			padding: 14px 12px 16px 12px;
-			margin-top: 26px;
+			padding: 20px 12px 12px 12px;
+			margin-top: 0;
 		}
 
-		.folder-tab {
-			position: absolute;
-			top: -25px;
-			left: 16px;
-			height: 26px;
-			box-sizing: border-box;
-			margin: 0;
-			padding: 4px 14px;
-			display: flex;
-			align-items: center;
-			background: #202020;
-			border: 1.5px solid #60CDFF;
-			border-bottom: none;
-			border-radius: 8px 8px 0 0;
-			color: #60CDFF;
-			font-weight: 600;
+		/* Разворачиваемые подсказки под каждым пунктом настроек */
+		.hint {
+			margin: -6px 0 10px 0;
+		}
+
+		.hint summary {
+			font-size: 11px;
+			color: #64748B;
+			cursor: pointer;
+			user-select: none;
+			list-style: none;
+		}
+
+		.hint summary::before {
+			content: "ℹ ";
+		}
+
+		.hint summary::-webkit-details-marker {
+			display: none;
+		}
+
+		.hint summary:hover {
+			color: #94a3b8;
+		}
+
+		.hint[open] summary {
+			color: #94a3b8;
+		}
+
+		.hint-body {
+			font-size: 11px;
+			color: #94a3b8;
+			line-height: 1.45;
+			margin-top: 4px;
+			background: #1A1A1A;
+			border: 1px solid #2F2F2F;
+			border-radius: 4px;
+			padding: 7px 9px;
 		}
 
 		/* Вкладка «Обновление» — в едином стиле остальных панелей */
@@ -411,10 +453,10 @@ const indexHTML = `
 
 	<div class="title">Параметры Конвейера VPN</div>
 
+	<div class="panel-header open" id="settingsHeader" onclick="togglePanel('settingsHeader','settingsBody')">
+		<span class="panel-arrow"></span>НАСТРОЙКИ КОНВЕЙЕРА
+	</div>
 	<div class="folder-card">
-		<div class="panel-header folder-tab open" id="settingsHeader" onclick="togglePanel('settingsHeader','settingsBody')">
-			<span class="panel-arrow"></span>НАСТРОЙКИ КОНВЕЙЕРА
-		</div>
 		<div class="panel-body" id="settingsBody">
 		<div class="tab-bar">
 			<div class="tab active" data-tab="tPipeline" onclick="switchTab(this)">КОНВЕЙЕР</div>
@@ -430,26 +472,49 @@ const indexHTML = `
 				<label>Воркеры Fetcher (скачивание):</label>
 				<input type="number" id="fetcherWorkers">
 			</div>
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Число параллельных потоков, скачивающих списки источников. Больше — быстрее сборка, но выше нагрузка на CPU и сеть. Оптимально: 8–16.</div>
+			</details>
 
 			<div class="form-row">
 				<label>Воркеры TCP (быстрый отсев):</label>
 				<input type="number" id="tcpWorkers">
 			</div>
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Параллельные потоки быстрой проверки доступности порта TCP (предварительный отсев мёртвых нод до глубокого чека). Оптимально: 50–200.</div>
+			</details>
 
 			<div class="form-row">
 				<label>Таймаут TCP (мс):</label>
 				<input type="number" id="tcpTimeout">
 			</div>
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Сколько ждать установки TCP-соединения. Оптимально: 2500–5000 мс. Меньше — быстрее отсев, но живые ноды могут быть отброшены ошибочно.</div>
+			</details>
 
 			<div class="form-row">
 				<label>Параллельно проверяемых нод:</label>
 				<input type="number" id="deepParallel">
 			</div>
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Сколько нод одновременно проверяет sing-box в глубоком чеке. Каждая нода занимает CPU/RAM процесса. Оптимально: 10–30 (на слабых машинах 5–10).</div>
+			</details>
 
 			<div class="form-row">
 				<label>Таймаут глубокого чека (сек):</label>
 				<input type="number" id="deepTimeout">
 			</div>
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Сколько ждать на каждый запрос к сервису через ноду. Оптимально: 60–120 с. Меньше — часть медленных, но рабочих нод будет помечена мёртвой.</div>
+			</details>
+
+			<div class="form-row">
+				<label>Deep: запросов на сервис:</label>
+				<input type="number" id="deepRequests">
+			</div>
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Сколько запросов к каждому сервису для подтверждения стабильности: нода жива, если прошла не менее 50% запросов. Оптимально: 2–3 (например, 3 запроса — минимум 2 успешных).</div>
+			</details>
 		</div>
 
 		<div class="tab-pane" id="tMode">
@@ -505,12 +570,19 @@ const indexHTML = `
 				<label>Лёгкий: источников к проверке:</label>
 				<input type="number" id="lightMaxSources">
 			</div>
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Сколько топовых источников (по весам прошлых запусков) проверять в лёгком режиме: только топ-N, а не все. Оптимально: 5–15 — быстрый проход для частых запусков, полный режим — реже.</div>
+			</details>
 		</div>
 
 		<div class="tab-pane" id="tServices">
 			<div class="section-label">Тестируемые сервисы</div>
 
 			<div class="grid-services" id="servicesGrid"></div>
+
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Какие сервисы проверять через ноду. Чем больше сервисов, тем дольше проверка и тем строже отбор. Оптимально: 2–4 основных.</div>
+			</details>
 		</div>
 
 		<div class="tab-pane" id="tServer">
@@ -518,11 +590,17 @@ const indexHTML = `
 				<input type="checkbox" id="runShareServer">
 				<span>Включить локальную раздачу подписок (share_server)</span>
 			</label>
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Локальный сервер, раздающий сгенерированные подписки вашим устройствам. Включайте, если используете результаты на своих ТВ/телефонах.</div>
+			</details>
 
 			<label class="share-row">
 				<input type="checkbox" id="tvEnabled">
 				<span>Генерация TV (только YouTube, домашний режим)</span>
 			</label>
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Формирует tv.txt — пул нод для ТВ-приложений (только YouTube, работает в домашнем режиме).</div>
+			</details>
 		</div>
 
 		<div class="tab-pane" id="tAWG">
@@ -532,12 +610,18 @@ const indexHTML = `
 				<input type="checkbox" id="awgEnabled" checked>
 				<span>Включить WARP-AWG-комбинации в проверку</span>
 			</label>
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Проверять ноды с оверлеем AmneziaWG / Cloudflare WARP — повышает стабильность, но добавляет время и запросы. Включайте, если нужны AWG-подписки.</div>
+			</details>
 
 			<div class="section-label" style="margin-top:12px">
 				Записывать AWG-ноды в файлы сервисов:
 			</div>
 
 			<div class="grid-services" id="awgServicesGrid"></div>
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">В какие файлы сервисов писать найденные AWG-ноды. Оптимально: в основные используемые сервисы.</div>
+			</details>
 		</div>
 
 		<div class="tab-pane" id="tUpdate">
@@ -561,6 +645,10 @@ const indexHTML = `
 			>Проверить обновления</button>
 
 			<div id="updateStatus" class="upd-status"></div>
+
+			<details class="hint"><summary>Подробнее</summary>
+				<div class="hint-body">Если sing-box.exe отсутствует — он скачивается автоматически при старте программы. Кнопка проверяет обновления вручную.</div>
+			</details>
 		</div>
 		</div>
 		</div>
@@ -568,6 +656,7 @@ const indexHTML = `
 	<button
 		class="start-btn"
 		id="startBtn"
+		style="margin-top:18px"
 		onclick="goStartPipeline()"
 	>
 		СТАРТ
@@ -771,7 +860,7 @@ const indexHTML = `
 							"<span>" +
 								name +
 							"</span>" +
-							"<span id='text_" + name + "'>" +
+							"<span class='stage-info' id='text_" + name + "'>" +
 								info +
 							"</span>" +
 						"</div>" +
@@ -980,7 +1069,8 @@ type PipeData struct {
 	TcpTimeoutMs   int      `json:"tcpTimeout"`
 	CheckMode      string   `json:"checkMode"`
 	LightMaxSources int      `json:"lightMaxSources"`
-	RunShareServer bool     `json:"runShareServer"`
+	DeepRequests    int      `json:"deepRequests"`
+	RunShareServer  bool     `json:"runShareServer"`
 	TVEnabled      bool     `json:"tvEnabled"`
 	Services       []string `json:"services"`
 	AWG            AWGData  `json:"awg"`
@@ -1217,6 +1307,11 @@ func (g *GUI) handleBackendStart(jsonData string) {
 		data.LightMaxSources = 10
 	}
 	g.cfg.LightMaxSources = data.LightMaxSources
+	if data.DeepRequests < 1 {
+		data.DeepRequests = 1
+	}
+	g.cfg.HomeProfile.DeepRequestsPerService = data.DeepRequests
+	g.cfg.MobileProfile.DeepRequestsPerService = data.DeepRequests
 
 	// Общий таймаут TCP-отсева (мс)
 	if data.TcpTimeoutMs < 1 {
@@ -1491,6 +1586,28 @@ func (g *GUI) updateProgress() {
 			info = fmt.Sprintf("Завершено · Обработано: %d · Успешно: %d", stage.Processed, stage.Success)
 		}
 
+		// DEEP CHECK: справа от прогрессбара — счётчики по каждому сервису,
+		// итог (все) внизу блока.
+		if stage.Name == "DEEP CHECK" && stage.State != progress.Waiting {
+			counts := g.controller.Progress().ServiceCounts("DEEP CHECK")
+			if len(counts) > 0 {
+				names := make([]string, 0, len(counts))
+				for svc := range counts {
+					names = append(names, svc)
+				}
+				sort.Strings(names)
+
+				var sb strings.Builder
+				for _, svc := range names {
+					fmt.Fprintf(&sb, "%s: %d\n", svc, counts[svc])
+				}
+				fmt.Fprintf(&sb, "Всего: %d", stage.Success)
+				info = sb.String()
+			} else if stage.Success > 0 {
+				info = fmt.Sprintf("Успешно: %d", stage.Success)
+			}
+		}
+
 		stageName := stage.Name
 		stagePercent := percent
 		stageInfo := info
@@ -1671,6 +1788,10 @@ func (g *GUI) updateUIFields() {
 	deepTimeout := profile.DeepTimeoutSec
 	checkMode := cfg.CheckMode
 	lightMaxSources := cfg.EffectiveLightMaxSources()
+	deepRequests := profile.DeepRequestsPerService
+	if deepRequests < 1 {
+		deepRequests = 1
+	}
 
 	enabledServices := append(
 		[]string(nil),
@@ -1746,6 +1867,11 @@ func (g *GUI) updateUIFields() {
 	wv.Eval(fmt.Sprintf(
 		"setFieldValue('lightMaxSources', '%d')",
 		lightMaxSources,
+	))
+
+	wv.Eval(fmt.Sprintf(
+		"setFieldValue('deepRequests', '%d')",
+		deepRequests,
 	))
 
 	wv.Eval(fmt.Sprintf(

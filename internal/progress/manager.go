@@ -32,6 +32,9 @@ type Stage struct {
 	State      State     `json:"state"`
 	StartedAt  time.Time `json:"-"`
 	FinishedAt time.Time `json:"-"`
+	// ServiceCounts — сколько нод прошло каждый сервис (для DEEP CHECK).
+	// Копируется в Snapshot под отдельной блокировкой.
+	ServiceCounts map[string]int `json:"-"`
 }
 type Manager struct {
 	mu     sync.RWMutex
@@ -70,11 +73,38 @@ func (m *Manager) StartStage(name string) {
 	s.Failed = 0
 	s.Produced = 0
 	s.Alive = 0
+	s.ServiceCounts = make(map[string]int)
 	s.Active = true
 	s.Done = false
 	s.State = Running
 	s.StartedAt = time.Now()
 	s.FinishedAt = time.Time{}
+}
+
+// ServiceSuccess counts one live node passing `service` within stage.
+func (m *Manager) ServiceSuccess(stageName, service string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.getOrCreateLocked(stageName)
+	if s.ServiceCounts == nil {
+		s.ServiceCounts = make(map[string]int)
+	}
+	s.ServiceCounts[service]++
+}
+
+// ServiceCounts returns a copy of the per-service success counters for a stage.
+func (m *Manager) ServiceCounts(stageName string) map[string]int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	s, ok := m.index[stageName]
+	if !ok || s.ServiceCounts == nil {
+		return nil
+	}
+	out := make(map[string]int, len(s.ServiceCounts))
+	for k, v := range s.ServiceCounts {
+		out[k] = v
+	}
+	return out
 }
 func (m *Manager) SetTotal(name string, total int) {
 	m.mu.Lock()

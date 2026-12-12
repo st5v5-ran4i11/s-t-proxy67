@@ -122,6 +122,11 @@ func (d *DeepChecker) StreamDeepCheck(
 					if pm != nil {
 						if result.Alive {
 							pm.Success("DEEP CHECK")
+
+							// Подсчёт прошедших нод по каждому сервису.
+							for svc := range result.SuccessServices {
+								pm.ServiceSuccess("DEEP CHECK", svc)
+							}
 						} else {
 							pm.Fail("DEEP CHECK")
 						}
