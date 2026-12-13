@@ -298,29 +298,45 @@ const indexHTML = `
 			font-size: 13px;
 		}
 
-		/* Вкладки-«ярлыки папок»: выступают над синей рамкой карточки */
+		/* Вкладки-«ярлыки папок»: выступают над синей рамкой карточки,
+		   распределены по всей ширине; крайние ярлыки смыкаются с рамкой */
 		.tab-bar {
 			display: flex;
-			gap: 5px;
 			position: relative;
-			top: -39px;
+			top: -33px;
 			height: 28px;
+			margin: 0 -1.5px;
 		}
 
 		.tab {
 			box-sizing: border-box;
+			flex: 1 1 0;
+			min-width: 0;
 			height: 28px;
-			padding: 5px 10px;
+			padding: 5px 6px;
 			font-size: 11px;
 			font-weight: 600;
 			color: #A0A0A0;
 			cursor: pointer;
 			user-select: none;
 			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
 			border: 1.5px solid #2F2F2F;
 			border-bottom: none;
-			border-radius: 7px 7px 0 0;
 			background: #2A2A2A;
+		}
+
+		.tab:first-child {
+			margin-left: -1.5px;
+		}
+
+		.tab:last-child {
+			margin-right: -1.5px;
+		}
+
+		.tab + .tab {
+			margin-left: -1.5px;
 		}
 
 		.tab:hover {
@@ -344,13 +360,14 @@ const indexHTML = `
 			display: block;
 		}
 
-		/* Блок настроек в виде папки: синяя окантовка, ярлыки-вкладки сверху */
+		/* Блок настроек в виде папки: синяя окантовка, ярлыки-вкладки сверху.
+		   margin-top 18px — смещает карточку вниз, не закрывая шапку */
 		.folder-card {
 			position: relative;
 			border: 1.5px solid #60CDFF;
 			border-radius: 8px;
-			padding: 20px 12px 12px 12px;
-			margin-top: 0;
+			padding: 12px;
+			margin: 18px 0 0 0;
 		}
 
 		/* Разворачиваемые подсказки под каждым пунктом настроек */
@@ -473,7 +490,7 @@ const indexHTML = `
 				<input type="number" id="fetcherWorkers">
 			</div>
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">Число параллельных потоков, скачивающих списки источников. Больше — быстрее сборка, но выше нагрузка на CPU и сеть. Оптимально: 8–16.</div>
+				<div class="hint-body">Потоки, параллельно скачивающие списки источников (по одному на источник, дедупликация внутри). Больше — быстрее сборка, но выше нагрузка на CPU и сеть. Оптимально: 5–16 (в конфиге home: 7, mobile: 5).</div>
 			</details>
 
 			<div class="form-row">
@@ -481,7 +498,7 @@ const indexHTML = `
 				<input type="number" id="tcpWorkers">
 			</div>
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">Параллельные потоки быстрой проверки доступности порта TCP (предварительный отсев мёртвых нод до глубокого чека). Оптимально: 50–200.</div>
+				<div class="hint-body">Параллельные потоки быстрой проверки доступности порта (предварительный отсев мёртвых нод до глубокого чека). Оптимально: 500–1000 — проверка сотен тысяч нод идёт быстро, порт при этом не переполняется (home: 500, mobile: 1000).</div>
 			</details>
 
 			<div class="form-row">
@@ -489,7 +506,7 @@ const indexHTML = `
 				<input type="number" id="tcpTimeout">
 			</div>
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">Сколько ждать установки TCP-соединения. Оптимально: 2500–5000 мс. Меньше — быстрее отсев, но живые ноды могут быть отброшены ошибочно.</div>
+				<div class="hint-body">Сколько ждать установки TCP-соединения в быстром отсеве. Меньше — быстрее отсев, но живые медленные ноды могут быть отброшены. Оптимально: 3000 мс (стандарт в обоих профилях).</div>
 			</details>
 
 			<div class="form-row">
@@ -497,7 +514,7 @@ const indexHTML = `
 				<input type="number" id="deepParallel">
 			</div>
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">Сколько нод одновременно проверяет sing-box в глубоком чеке. Каждая нода занимает CPU/RAM процесса. Оптимально: 10–30 (на слабых машинах 5–10).</div>
+				<div class="hint-body">Сколько нод одновременно проходит глубокий чек через sing-box (внутренний лимит — 25 процессов). Каждая нода занимает CPU/RAM. Оптимально: 10–25 (в конфиге home: 30 → 25 с учётом лимита, mobile: 40 → 25).</div>
 			</details>
 
 			<div class="form-row">
@@ -505,7 +522,7 @@ const indexHTML = `
 				<input type="number" id="deepTimeout">
 			</div>
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">Сколько ждать на каждый запрос к сервису через ноду. Оптимально: 60–120 с. Меньше — часть медленных, но рабочих нод будет помечена мёртвой.</div>
+				<div class="hint-body">Сколько секунд ждать на каждый запрос к сервису через ноду. Меньше — часть медленных, но рабочих нод будет помечена мёртвой. Оптимально: 14–30 с (в конфиге: 14 с — минимальный запас для нескольких запросов).</div>
 			</details>
 
 			<div class="form-row">
@@ -513,7 +530,7 @@ const indexHTML = `
 				<input type="number" id="deepRequests">
 			</div>
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">Сколько запросов к каждому сервису для подтверждения стабильности: нода жива, если прошла не менее 50% запросов. Оптимально: 2–3 (например, 3 запроса — минимум 2 успешных).</div>
+				<div class="hint-body">Сколько запросов к каждому сервису для подтверждения стабильности: нода жива, если прошла не менее 50% запросов. Оптимально: 2–3 (например, 3 запроса — минимум 2 успешных, стандарт в конфиге).</div>
 			</details>
 		</div>
 
@@ -571,7 +588,7 @@ const indexHTML = `
 				<input type="number" id="lightMaxSources">
 			</div>
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">Сколько топовых источников (по весам прошлых запусков) проверять в лёгком режиме: только топ-N, а не все. Оптимально: 5–15 — быстрый проход для частых запусков, полный режим — реже.</div>
+				<div class="hint-body">Сколько топовых источников (по весам прошлых запусков) проверять в лёгком режиме: только топ-N, а не все. Оптимально: 5–15 — быстрый проход для частых запусков; 0/пусто — без лимита.</div>
 			</details>
 		</div>
 
@@ -581,7 +598,7 @@ const indexHTML = `
 			<div class="grid-services" id="servicesGrid"></div>
 
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">Какие сервисы проверять через ноду. Чем больше сервисов, тем дольше проверка и тем строже отбор. Оптимально: 2–4 основных.</div>
+				<div class="hint-body">Какие сервисы проверять через ноду (включённые сервисы — обязательный минимум, без него пайплайн не запустится). Чем больше сервисов, тем дольше проверка и тем строже отбор. Оптимально: 1–3 основных.</div>
 			</details>
 		</div>
 
@@ -591,7 +608,7 @@ const indexHTML = `
 				<span>Включить локальную раздачу подписок (share_server)</span>
 			</label>
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">Локальный сервер, раздающий сгенерированные подписки вашим устройствам. Включайте, если используете результаты на своих ТВ/телефонах.</div>
+				<div class="hint-body">Локальный сервер, раздающий сгенерированные подписки вашим устройствам (включается автоматически при генерации). Включайте, если используете результаты на своих ТВ/телефонах.</div>
 			</details>
 
 			<label class="share-row">
@@ -599,7 +616,7 @@ const indexHTML = `
 				<span>Генерация TV (только YouTube, домашний режим)</span>
 			</label>
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">Формирует tv.txt — пул нод для ТВ-приложений (только YouTube, работает в домашнем режиме).</div>
+				<div class="hint-body">Формирует tv.txt — пул нод для ТВ-приложений (только YouTube, домашний режим). Дубликаты с основными файлами подписок не создаются.</div>
 			</details>
 		</div>
 
@@ -620,7 +637,7 @@ const indexHTML = `
 
 			<div class="grid-services" id="awgServicesGrid"></div>
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">В какие файлы сервисов писать найденные AWG-ноды. Оптимально: в основные используемые сервисы.</div>
+				<div class="hint-body">В какие файлы сервисов писать найденные AWG-ноды (подмножество всех сервисов). Оптимально: в основные используемые сервисы.</div>
 			</details>
 		</div>
 
@@ -647,7 +664,7 @@ const indexHTML = `
 			<div id="updateStatus" class="upd-status"></div>
 
 			<details class="hint"><summary>Подробнее</summary>
-				<div class="hint-body">Если sing-box.exe отсутствует — он скачивается автоматически при старте программы. Кнопка проверяет обновления вручную.</div>
+				<div class="hint-body">Если sing-box.exe отсутствует — он скачивается автоматически при старте программы (последний релиз с GitHub, SHA256-верификация). Кнопка проверяет обновления вручную.</div>
 			</details>
 		</div>
 		</div>
@@ -1601,7 +1618,9 @@ func (g *GUI) updateProgress() {
 				for _, svc := range names {
 					fmt.Fprintf(&sb, "%s: %d\n", svc, counts[svc])
 				}
-				fmt.Fprintf(&sb, "Всего: %d", stage.Success)
+				if stage.Done {
+					fmt.Fprintf(&sb, "Всего: %d", stage.Success)
+				}
 				info = sb.String()
 			} else if stage.Success > 0 {
 				info = fmt.Sprintf("Успешно: %d", stage.Success)
